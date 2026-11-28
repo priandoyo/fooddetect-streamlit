@@ -4,7 +4,7 @@
 #
 # 1. OpenAI CLIP ViT-B/32
 # 2. YOLO26n-cls
-# 3. ViT-Base Food-101
+# 3. MobileNetV3-Small
 #
 # Framework: Streamlit
 # ============================================================
@@ -20,12 +20,7 @@ import streamlit as st
 import torch
 
 from PIL import Image
-
-from transformers import (
-    pipeline,
-    AutoImageProcessor,
-    AutoModelForImageClassification
-)
+from transformers import pipeline
 
 
 # ------------------------------------------------------------
@@ -46,7 +41,7 @@ st.subheader(
 
 st.write(
     "Compare three AI models for food image classification: "
-    "OpenAI CLIP, YOLO26n-cls and ViT-Base Food-101."
+    "OpenAI CLIP, YOLO26n-cls and MobileNetV3-Small."
 )
 
 st.caption(
@@ -127,7 +122,7 @@ def get_model_stats(model):
 def show_model_metrics(
     model,
     loading_time,
-    inference_time=None
+    inference_time
 ):
 
     stats = get_model_stats(model)
@@ -149,19 +144,10 @@ def show_model_metrics(
         f"{loading_time:.2f} sec"
     )
 
-    if inference_time is not None:
-
-        col4.metric(
-            "Inference Time",
-            f"{inference_time:.3f} sec"
-        )
-
-    else:
-
-        col4.metric(
-            "Hardware",
-            hardware
-        )
+    col4.metric(
+        "Inference Time",
+        f"{inference_time:.3f} sec"
+    )
 
     st.caption(
         "Weight size is calculated from model parameter tensors. "
@@ -226,24 +212,23 @@ def load_yolo_model():
 
 
 # ------------------------------------------------------------
-# 10. LOAD VIT FOOD-101 MODEL
+# 10. LOAD MOBILENETV3-SMALL
 # ------------------------------------------------------------
 
 @st.cache_resource(show_spinner=False)
-def load_food101_model():
+def load_mobilenet_model():
+
+    from torchvision.models import (
+        mobilenet_v3_small,
+        MobileNet_V3_Small_Weights
+    )
 
     start = time.perf_counter()
 
-    model_id = (
-        "ericmconnelly/finetuned-food101"
-    )
+    weights = MobileNet_V3_Small_Weights.DEFAULT
 
-    processor = AutoImageProcessor.from_pretrained(
-        model_id
-    )
-
-    model = AutoModelForImageClassification.from_pretrained(
-        model_id
+    model = mobilenet_v3_small(
+        weights=weights
     )
 
     model.eval()
@@ -254,7 +239,7 @@ def load_food101_model():
         time.perf_counter() - start
     )
 
-    return model, processor, loading_time
+    return model, weights, loading_time
 
 
 # ------------------------------------------------------------
@@ -293,8 +278,6 @@ with col1:
                     load_clip_model()
                 )
 
-            st.session_state["clip_loaded"] = True
-
             st.success(
                 f"CLIP loaded in {loading_time:.2f} seconds"
             )
@@ -326,8 +309,6 @@ with col2:
                     load_yolo_model()
                 )
 
-            st.session_state["yolo_loaded"] = True
-
             st.success(
                 f"YOLO loaded in {loading_time:.2f} seconds"
             )
@@ -339,35 +320,33 @@ with col2:
             st.exception(e)
 
 
-# ViT-Base
+# MobileNet
 
 with col3:
 
-    st.subheader("3. ViT-Base Food-101")
+    st.subheader("3. MobileNetV3-Small")
 
     st.caption(
-        "Food-101 Classification"
+        "Lightweight ImageNet Classification"
     )
 
-    if st.button("Load ViT-Base Model"):
+    if st.button("Load MobileNet Model"):
 
         try:
 
-            with st.spinner("Loading ViT-Base..."):
+            with st.spinner("Loading MobileNetV3-Small..."):
 
-                model, processor, loading_time = (
-                    load_food101_model()
+                model, weights, loading_time = (
+                    load_mobilenet_model()
                 )
 
-            st.session_state["food101_loaded"] = True
-
             st.success(
-                f"ViT-Base loaded in {loading_time:.2f} seconds"
+                f"MobileNet loaded in {loading_time:.2f} seconds"
             )
 
         except Exception as e:
 
-            st.error("Unable to load ViT-Base.")
+            st.error("Unable to load MobileNet.")
 
             st.exception(e)
 
@@ -615,48 +594,48 @@ if uploaded_file is not None:
 
 
     # ========================================================
-    # OPTION 3: VIT-BASE FOOD-101
+    # OPTION 3: MOBILENETV3-SMALL
     # ========================================================
 
     st.divider()
 
     st.subheader(
-        "Option 3 — ViT-Base Food-101"
+        "Option 3 — MobileNetV3-Small"
     )
 
     st.write(
-        "Food-specialised image classification using "
-        "a Vision Transformer fine-tuned on Food-101."
+        "Lightweight image classification using "
+        "MobileNetV3-Small pretrained on ImageNet."
     )
 
     if st.button(
-        "Analyze with ViT-Base Food-101",
+        "Analyze with MobileNetV3-Small",
         type="primary"
     ):
 
         try:
 
             with st.spinner(
-                "ViT-Base is analyzing the image..."
+                "MobileNetV3-Small is analyzing the image..."
             ):
 
-                # Load model and processor
+                # Load model and weights
 
-                model, processor, loading_time = (
-                    load_food101_model()
+                model, weights, loading_time = (
+                    load_mobilenet_model()
                 )
 
-                # Prepare image
+                # Preprocess image using official weights
 
-                inputs = processor(
-                    images=image,
-                    return_tensors="pt"
+                transform = weights.transforms()
+
+                image_tensor = transform(
+                    image
+                ).unsqueeze(0)
+
+                image_tensor = image_tensor.to(
+                    torch_device
                 )
-
-                inputs = {
-                    key: value.to(torch_device)
-                    for key, value in inputs.items()
-                }
 
                 # Run inference
 
@@ -667,12 +646,12 @@ if uploaded_file is not None:
                 with torch.inference_mode():
 
                     outputs = model(
-                        **inputs
+                        image_tensor
                     )
 
                     probabilities = torch.softmax(
-                        outputs.logits,
-                        dim=-1
+                        outputs,
+                        dim=1
                     )
 
                 synchronize_gpu()
@@ -681,46 +660,33 @@ if uploaded_file is not None:
                     time.perf_counter() - start
                 )
 
-            # Get model labels
+            # Get ImageNet categories
 
-            id2label = model.config.id2label
-
-            def get_food_label(index):
-
-                return id2label.get(
-                    str(index),
-                    id2label.get(
-                        index,
-                        str(index)
-                    )
-                )
+            categories = weights.meta["categories"]
 
             # Get top 5 predictions
 
             scores, indices = torch.topk(
                 probabilities[0],
-                k=min(
-                    5,
-                    probabilities.shape[1]
-                )
+                k=5
             )
+
+            # Best prediction
 
             best_index = int(
                 indices[0].item()
             )
 
-            best_label = get_food_label(
+            best_label = categories[
                 best_index
-            )
+            ]
 
             best_confidence = float(
                 scores[0].item()
             )
 
-            # Display prediction
-
             st.success(
-                f"ViT-Base Prediction: {best_label}"
+                f"MobileNet Prediction: {best_label}"
             )
 
             # Display model metrics
@@ -734,7 +700,7 @@ if uploaded_file is not None:
             # Display top 5 predictions
 
             st.write(
-                "**Food-101 Top 5 Predictions**"
+                "**MobileNet Top 5 Predictions**"
             )
 
             for index, score in zip(
@@ -746,9 +712,9 @@ if uploaded_file is not None:
                     index.item()
                 )
 
-                label = get_food_label(
+                label = categories[
                     class_index
-                )
+                ]
 
                 confidence = float(
                     score.item()
@@ -761,23 +727,23 @@ if uploaded_file is not None:
                 st.progress(confidence)
 
             st.caption(
-                "Model: ViT-Base Patch16 | "
-                "Dataset: Food-101 | "
-                f"Categories: {model.config.num_labels} | "
+                "Model: MobileNetV3-Small | "
+                "Learning: Supervised Classification | "
+                "Categories: ImageNet | "
                 f"Hardware: {hardware}"
             )
 
             st.info(
-                "This model is fine-tuned for Food-101 "
-                "classification. Its performance on Indonesian "
-                "dishes and images outside the Food-101 categories "
-                "has not been established."
+                "MobileNetV3-Small is a lightweight general-purpose "
+                "classifier. It uses ImageNet categories rather than "
+                "a food-specific dataset. Its food classification "
+                "accuracy has not been separately evaluated here."
             )
 
         except Exception as e:
 
             st.error(
-                "ViT-Base classification failed."
+                "MobileNet classification failed."
             )
 
             st.exception(e)
@@ -792,7 +758,7 @@ st.divider()
 st.caption(
     "FoodDetect AI | Python | PyTorch | "
     "Hugging Face Transformers | "
-    "Ultralytics YOLO | Streamlit"
+    "Ultralytics YOLO | TorchVision | Streamlit"
 )
 
 st.caption(
