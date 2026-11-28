@@ -5,3 +5,4 @@ pillow
 safetensors
 ultralytics
 opencv-python-headless
+timm
