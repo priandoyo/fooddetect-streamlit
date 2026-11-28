@@ -1,9 +1,18 @@
 # ============================================================
 # FoodDetect AI
 # Food Image Classification using 3 AI Models
-# CLIP | YOLO26n-cls | ConvNeXt-Base
-# Streamlit Web Application
+#
+# 1. OpenAI CLIP ViT-B/32
+# 2. YOLO26n-cls
+# 3. ConvNeXt-Base Food-101
+#
+# Framework: Streamlit
 # ============================================================
+
+
+# ------------------------------------------------------------
+# 1. IMPORT LIBRARIES
+# ------------------------------------------------------------
 
 import time
 
@@ -11,11 +20,16 @@ import streamlit as st
 import torch
 
 from PIL import Image
-from transformers import pipeline
+
+from transformers import (
+    pipeline,
+    AutoImageProcessor,
+    AutoModelForImageClassification
+)
 
 
 # ------------------------------------------------------------
-# 1. Application configuration
+# 2. APPLICATION CONFIGURATION
 # ------------------------------------------------------------
 
 st.set_page_config(
@@ -29,20 +43,37 @@ st.subheader("AI-Powered Food Image Classification")
 
 st.write(
     "Compare three AI models for food image classification: "
-    "CLIP, YOLO26n-cls and ConvNeXt-Base."
+    "OpenAI CLIP, YOLO26n-cls and ConvNeXt-Base."
 )
 
-hardware = "GPU" if torch.cuda.is_available() else "CPU"
-
-device = 0 if torch.cuda.is_available() else -1
-
-torch_device = torch.device(
-    "cuda" if torch.cuda.is_available() else "cpu"
+st.caption(
+    "Compare model architecture, parameter count, weight size, "
+    "loading time and inference performance."
 )
 
 
 # ------------------------------------------------------------
-# 2. Food categories for CLIP
+# 3. HARDWARE INFORMATION
+# ------------------------------------------------------------
+
+hardware = (
+    "GPU" if torch.cuda.is_available()
+    else "CPU"
+)
+
+device = (
+    0 if torch.cuda.is_available()
+    else -1
+)
+
+torch_device = torch.device(
+    "cuda" if torch.cuda.is_available()
+    else "cpu"
+)
+
+
+# ------------------------------------------------------------
+# 4. FOOD CATEGORIES FOR CLIP
 # ------------------------------------------------------------
 
 FOOD_LABELS = [
@@ -54,14 +85,17 @@ FOOD_LABELS = [
 
 FOOD_NAMES = {
     "a bowl of soup": "🍲 Soup",
-    "a plate of spaghetti": "🍝 Spaghetti",
+    "a plate of spaghetti": "🍝 Burger",
     "a hamburger or cheeseburger": "🍔 Burger",
     "crispy fried chicken": "🍗 Fried Chicken"
 }
 
+# Correct the spaghetti display label
+FOOD_NAMES["a plate of spaghetti"] = "🍝 Spaghetti"
+
 
 # ------------------------------------------------------------
-# 3. Model statistics
+# 5. MODEL STATISTICS
 # ------------------------------------------------------------
 
 def get_model_stats(model):
@@ -69,21 +103,28 @@ def get_model_stats(model):
     parameters = list(model.parameters())
 
     total_parameters = sum(
-        p.numel() for p in parameters
+        parameter.numel()
+        for parameter in parameters
     )
 
     total_bytes = sum(
-        p.numel() * p.element_size()
-        for p in parameters
+        parameter.numel() * parameter.element_size()
+        for parameter in parameters
     )
 
-    model_size_mb = total_bytes / (1024 * 1024)
+    model_size_mb = (
+        total_bytes / (1024 * 1024)
+    )
 
     return {
         "parameters": total_parameters,
         "size_mb": model_size_mb
-    }
+    )
 
+
+# ------------------------------------------------------------
+# 6. DISPLAY MODEL PERFORMANCE
+# ------------------------------------------------------------
 
 def show_model_metrics(
     model,
@@ -125,13 +166,25 @@ def show_model_metrics(
         )
 
     st.caption(
-        "Weight size is calculated from the loaded model parameters. "
-        "It excludes model configuration, tokenizer, and runtime memory."
+        "Weight size represents the storage occupied by model "
+        "parameters. It excludes runtime memory, activations, "
+        "and other application dependencies."
     )
 
 
 # ------------------------------------------------------------
-# 4. Load CLIP model
+# 7. GPU SYNCHRONIZATION
+# ------------------------------------------------------------
+
+def synchronize_gpu():
+
+    if torch.cuda.is_available():
+
+        torch.cuda.synchronize()
+
+
+# ------------------------------------------------------------
+# 8. LOAD CLIP MODEL
 # ------------------------------------------------------------
 
 @st.cache_resource(show_spinner=False)
@@ -145,13 +198,15 @@ def load_clip_model():
         device=device
     )
 
-    loading_time = time.perf_counter() - start
+    loading_time = (
+        time.perf_counter() - start
+    )
 
     return model, loading_time
 
 
 # ------------------------------------------------------------
-# 5. Load YOLO model
+# 9. LOAD YOLO MODEL
 # ------------------------------------------------------------
 
 @st.cache_resource(show_spinner=False)
@@ -161,53 +216,74 @@ def load_yolo_model():
 
     start = time.perf_counter()
 
-    model = YOLO("yolo26n-cls.pt")
+    model = YOLO(
+        "yolo26n-cls.pt"
+    )
 
-    loading_time = time.perf_counter() - start
+    loading_time = (
+        time.perf_counter() - start
+    )
 
     return model, loading_time
 
 
 # ------------------------------------------------------------
-# 6. Load ConvNeXt model
+# 10. LOAD CONVNEXT MODEL
 # ------------------------------------------------------------
 
 @st.cache_resource(show_spinner=False)
 def load_convnext_model():
 
-    import timm
-
     start = time.perf_counter()
 
-    model = timm.create_model(
-        "hf_hub:ulfetozcan/FoodBev_ConvNext_Predictor",
-        pretrained=True
+    model_id = (
+        "anonauthors/food101-ConvNeXt-base"
+    )
+
+    processor = AutoImageProcessor.from_pretrained(
+        model_id
+    )
+
+    model = AutoModelForImageClassification.from_pretrained(
+        model_id
     )
 
     model.eval()
+
     model.to(torch_device)
 
-    loading_time = time.perf_counter() - start
+    loading_time = (
+        time.perf_counter() - start
+    )
 
-    return model, loading_time
+    return model, processor, loading_time
 
 
 # ------------------------------------------------------------
-# 7. Load AI models
+# 11. LOAD AI MODELS
 # ------------------------------------------------------------
+
+st.divider()
 
 st.header("1. AI Model Selection")
 
-st.write("Load the models you want to compare.")
+st.write(
+    "Load the models you want to compare. "
+    "Models are cached after their first successful load."
+)
 
 col1, col2, col3 = st.columns(3)
 
 
+# CLIP
+
 with col1:
 
-    st.subheader("CLIP")
+    st.subheader("1. CLIP")
 
-    st.caption("Zero-shot classification")
+    st.caption(
+        "Zero-Shot Classification"
+    )
 
     if st.button("Load CLIP Model"):
 
@@ -219,19 +295,26 @@ with col1:
 
             st.session_state["clip_loaded"] = True
 
-            st.success("CLIP successfully loaded!")
+            st.success(
+                f"CLIP loaded in {loading_time:.2f} seconds"
+            )
 
         except Exception as e:
 
             st.error("Unable to load CLIP.")
+
             st.exception(e)
 
 
+# YOLO
+
 with col2:
 
-    st.subheader("YOLO26n-cls")
+    st.subheader("2. YOLO26n-cls")
 
-    st.caption("ImageNet classification")
+    st.caption(
+        "ImageNet Classification"
+    )
 
     if st.button("Load YOLO Model"):
 
@@ -243,19 +326,26 @@ with col2:
 
             st.session_state["yolo_loaded"] = True
 
-            st.success("YOLO successfully loaded!")
+            st.success(
+                f"YOLO loaded in {loading_time:.2f} seconds"
+            )
 
         except Exception as e:
 
             st.error("Unable to load YOLO.")
+
             st.exception(e)
 
 
+# ConvNeXt
+
 with col3:
 
-    st.subheader("ConvNeXt-Base")
+    st.subheader("3. ConvNeXt-Base")
 
-    st.caption("Food-101 classification")
+    st.caption(
+        "Food-101 Classification"
+    )
 
     if st.button("Load ConvNeXt Model"):
 
@@ -263,20 +353,25 @@ with col3:
 
             with st.spinner("Loading ConvNeXt..."):
 
-                model, loading_time = load_convnext_model()
+                model, processor, loading_time = (
+                    load_convnext_model()
+                )
 
             st.session_state["convnext_loaded"] = True
 
-            st.success("ConvNeXt successfully loaded!")
+            st.success(
+                f"ConvNeXt loaded in {loading_time:.2f} seconds"
+            )
 
         except Exception as e:
 
             st.error("Unable to load ConvNeXt.")
+
             st.exception(e)
 
 
 # ------------------------------------------------------------
-# 8. Upload image
+# 12. UPLOAD FOOD IMAGE
 # ------------------------------------------------------------
 
 st.divider()
@@ -285,13 +380,19 @@ st.header("2. Upload Food Image")
 
 uploaded_file = st.file_uploader(
     "Upload your food image",
-    type=["jpg", "jpeg", "png"]
+    type=[
+        "jpg",
+        "jpeg",
+        "png"
+    ]
 )
 
 
 if uploaded_file is not None:
 
-    image = Image.open(uploaded_file).convert("RGB")
+    image = Image.open(
+        uploaded_file
+    ).convert("RGB")
 
     st.subheader("Uploaded Image")
 
@@ -306,10 +407,12 @@ if uploaded_file is not None:
 
 
     # ========================================================
-    # OPTION 1: CLIP
+    # OPTION 1: OPENAI CLIP
     # ========================================================
 
-    st.subheader("Option 1 — OpenAI CLIP ViT-B/32")
+    st.subheader(
+        "Option 1 — OpenAI CLIP ViT-B/32"
+    )
 
     st.write(
         "Zero-shot image classification using four custom "
@@ -320,9 +423,15 @@ if uploaded_file is not None:
 
         try:
 
-            with st.spinner("CLIP is analyzing the image..."):
+            with st.spinner(
+                "CLIP is analyzing the image..."
+            ):
 
-                clip_model, loading_time = load_clip_model()
+                clip_model, loading_time = (
+                    load_clip_model()
+                )
+
+                synchronize_gpu()
 
                 start = time.perf_counter()
 
@@ -331,11 +440,17 @@ if uploaded_file is not None:
                     candidate_labels=FOOD_LABELS
                 )
 
-                inference_time = time.perf_counter() - start
+                synchronize_gpu()
+
+                inference_time = (
+                    time.perf_counter() - start
+                )
 
             best = results[0]
 
-            predicted_food = FOOD_NAMES[best["label"]]
+            predicted_food = FOOD_NAMES[
+                best["label"]
+            ]
 
             st.success(
                 f"CLIP Prediction: {predicted_food}"
@@ -347,13 +462,19 @@ if uploaded_file is not None:
                 inference_time
             )
 
-            st.write("**CLIP Top Predictions**")
+            st.write(
+                "**CLIP Top Predictions**"
+            )
 
             for result in results:
 
-                food = FOOD_NAMES[result["label"]]
+                food = FOOD_NAMES[
+                    result["label"]
+                ]
 
-                score = float(result["score"])
+                score = float(
+                    result["score"]
+                )
 
                 st.write(
                     f"**{food}** — {score:.2%}"
@@ -364,23 +485,28 @@ if uploaded_file is not None:
             st.caption(
                 "Model: OpenAI CLIP ViT-B/32 | "
                 "Learning: Zero-Shot | "
-                "Categories: 4"
+                "Categories: 4 | "
+                f"Hardware: {hardware}"
             )
 
         except Exception as e:
 
-            st.error("CLIP classification failed.")
+            st.error(
+                "CLIP classification failed."
+            )
 
             st.exception(e)
 
 
     # ========================================================
-    # OPTION 2: YOLO
+    # OPTION 2: YOLO26n-cls
     # ========================================================
 
     st.divider()
 
-    st.subheader("Option 2 — YOLO26n-cls")
+    st.subheader(
+        "Option 2 — YOLO26n-cls"
+    )
 
     st.write(
         "General-purpose image classification using "
@@ -391,9 +517,15 @@ if uploaded_file is not None:
 
         try:
 
-            with st.spinner("YOLO is analyzing the image..."):
+            with st.spinner(
+                "YOLO is analyzing the image..."
+            ):
 
-                yolo_model, loading_time = load_yolo_model()
+                yolo_model, loading_time = (
+                    load_yolo_model()
+                )
+
+                synchronize_gpu()
 
                 start = time.perf_counter()
 
@@ -403,20 +535,31 @@ if uploaded_file is not None:
                     verbose=False
                 )[0]
 
-                if torch.cuda.is_available():
-                    torch.cuda.synchronize()
+                synchronize_gpu()
 
-                inference_time = time.perf_counter() - start
+                inference_time = (
+                    time.perf_counter() - start
+                )
 
             if result.probs is not None:
 
                 top5_ids = result.probs.top5
 
-                top5_scores = result.probs.top5conf
+                top5_scores = (
+                    result.probs.top5conf
+                )
 
-                best_id = int(top5_ids[0])
+                best_id = int(
+                    top5_ids[0]
+                )
 
-                best_label = result.names[best_id]
+                best_label = result.names[
+                    best_id
+                ]
+
+                best_confidence = float(
+                    top5_scores[0]
+                )
 
                 st.success(
                     f"YOLO Prediction: {best_label}"
@@ -428,16 +571,22 @@ if uploaded_file is not None:
                     inference_time
                 )
 
-                st.write("**YOLO Top 5 Predictions**")
+                st.write(
+                    "**YOLO Top 5 Predictions**"
+                )
 
                 for class_id, confidence in zip(
                     top5_ids,
                     top5_scores
                 ):
 
-                    label = result.names[int(class_id)]
+                    label = result.names[
+                        int(class_id)
+                    ]
 
-                    score = float(confidence)
+                    score = float(
+                        confidence
+                    )
 
                     st.write(
                         f"**{label}** — {score:.2%}"
@@ -448,7 +597,8 @@ if uploaded_file is not None:
                 st.caption(
                     "Model: YOLO26n-cls | "
                     "Learning: Supervised Classification | "
-                    "Categories: ImageNet"
+                    "Categories: ImageNet | "
+                    f"Hardware: {hardware}"
                 )
 
             else:
@@ -459,22 +609,26 @@ if uploaded_file is not None:
 
         except Exception as e:
 
-            st.error("YOLO classification failed.")
+            st.error(
+                "YOLO classification failed."
+            )
 
             st.exception(e)
 
 
     # ========================================================
-    # OPTION 3: ConvNeXt-Base
+    # OPTION 3: CONVNEXT-BASE FOOD-101
     # ========================================================
 
     st.divider()
 
-    st.subheader("Option 3 — ConvNeXt-Base")
+    st.subheader(
+        "Option 3 — ConvNeXt-Base Food-101"
+    )
 
     st.write(
-        "Food-specialised image classification using a "
-        "ConvNeXt-Base model fine-tuned on Food-101."
+        "Food-specialised image classification using "
+        "ConvNeXt-Base fine-tuned on Food-101."
     )
 
     if st.button(
@@ -484,79 +638,85 @@ if uploaded_file is not None:
 
         try:
 
-            import timm
-
-            from timm.data import (
-                resolve_model_data_config,
-                create_transform
-            )
-
             with st.spinner(
                 "ConvNeXt is analyzing the image..."
             ):
 
-                model, loading_time = load_convnext_model()
+                # Load model and processor
 
-                # Preprocess image using model configuration
-
-                data_config = resolve_model_data_config(model)
-
-                transform = create_transform(
-                    **data_config,
-                    is_training=False
+                model, processor, loading_time = (
+                    load_convnext_model()
                 )
 
-                image_tensor = transform(
-                    image
-                ).unsqueeze(0).to(torch_device)
+                # Prepare image
+
+                inputs = processor(
+                    images=image,
+                    return_tensors="pt"
+                )
+
+                inputs = {
+                    key: value.to(torch_device)
+                    for key, value in inputs.items()
+                }
 
                 # Run inference
+
+                synchronize_gpu()
 
                 start = time.perf_counter()
 
                 with torch.inference_mode():
 
-                    logits = model(image_tensor)
-
-                    probabilities = torch.softmax(
-                        logits,
-                        dim=1
+                    outputs = model(
+                        **inputs
                     )
 
-                if torch.cuda.is_available():
-                    torch.cuda.synchronize()
+                    probabilities = torch.softmax(
+                        outputs.logits,
+                        dim=-1
+                    )
 
-                inference_time = time.perf_counter() - start
+                synchronize_gpu()
 
-            # Obtain class labels from model metadata
-
-            class_names = model.pretrained_cfg.get(
-                "label_names"
-            )
-
-            if not class_names:
-
-                raise RuntimeError(
-                    "Food-101 class names are missing from "
-                    "the model metadata."
+                inference_time = (
+                    time.perf_counter() - start
                 )
 
-            # Get top 5 predictions
+            # Get class labels
+
+            id2label = model.config.id2label
+
+            # Top 5 predictions
 
             scores, indices = torch.topk(
                 probabilities[0],
-                k=min(5, probabilities.shape[1])
+                k=min(
+                    5,
+                    probabilities.shape[1]
+                )
             )
 
-            best_index = int(indices[0].item())
+            best_index = int(
+                indices[0].item()
+            )
 
-            best_label = class_names[best_index]
+            best_label = id2label.get(
+                best_index,
+                str(best_index)
+            )
 
-            best_confidence = float(scores[0].item())
+            best_confidence = float(
+                scores[0].item()
+            )
+
+            # Display prediction
 
             st.success(
                 f"ConvNeXt Prediction: {best_label}"
             )
+
+            # Display model metrics
 
             show_model_metrics(
                 model,
@@ -564,13 +724,29 @@ if uploaded_file is not None:
                 inference_time
             )
 
-            st.write("**ConvNeXt Top 5 Predictions**")
+            # Display top 5
 
-            for index, score in zip(indices, scores):
+            st.write(
+                "**ConvNeXt Top 5 Predictions**"
+            )
 
-                label = class_names[int(index.item())]
+            for index, score in zip(
+                indices,
+                scores
+            ):
 
-                confidence = float(score.item())
+                class_index = int(
+                    index.item()
+                )
+
+                label = id2label.get(
+                    class_index,
+                    str(class_index)
+                )
+
+                confidence = float(
+                    score.item()
+                )
 
                 st.write(
                     f"**{label}** — {confidence:.2%}"
@@ -580,16 +756,16 @@ if uploaded_file is not None:
 
             st.caption(
                 "Model: ConvNeXt-Base | "
-                "Learning: Supervised Classification | "
                 "Dataset: Food-101 | "
-                "Categories: 101"
+                f"Categories: {model.config.num_labels} | "
+                f"Hardware: {hardware}"
             )
 
             st.info(
-                "The model card reports 91.65% top-1 accuracy "
-                "and 98.47% top-5 accuracy on Food-101 validation "
-                "data. These are benchmark results, not guaranteed "
-                "accuracy on arbitrary food images."
+                "This model is specialised for Food-101 "
+                "classification. Its performance on Indonesian "
+                "dishes and food outside the Food-101 categories "
+                "has not been established."
             )
 
         except Exception as e:
@@ -602,12 +778,17 @@ if uploaded_file is not None:
 
 
 # ------------------------------------------------------------
-# 9. Footer
+# 13. FOOTER
 # ------------------------------------------------------------
 
 st.divider()
 
 st.caption(
-    "FoodDetect AI | Python | PyTorch | Hugging Face | "
-    "Ultralytics | timm | Streamlit"
+    "FoodDetect AI | Python | PyTorch | "
+    "Hugging Face Transformers | "
+    "Ultralytics YOLO | Streamlit"
+)
+
+st.caption(
+    "Developed by Anjar Priandoyo"
 )
