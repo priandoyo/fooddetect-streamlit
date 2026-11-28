@@ -22,7 +22,7 @@ st.set_page_config(
     layout="wide"
 )
 
-st.title("🍽️ FoodDetect AI")
+st.title("🍽️ FoodDetect AI by Anjar Priandoyo")
 st.subheader("AI-Powered Food Image Classification")
 
 st.write(
