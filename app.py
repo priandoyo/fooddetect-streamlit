@@ -39,7 +39,10 @@ st.set_page_config(
 )
 
 st.title("🍽️ FoodDetect AI")
-st.subheader("AI-Powered Food Image Classification")
+
+st.subheader(
+    "AI-Powered Food Image Classification"
+)
 
 st.write(
     "Compare three AI models for food image classification: "
@@ -85,13 +88,10 @@ FOOD_LABELS = [
 
 FOOD_NAMES = {
     "a bowl of soup": "🍲 Soup",
-    "a plate of spaghetti": "🍝 Burger",
+    "a plate of spaghetti": "🍝 Spaghetti",
     "a hamburger or cheeseburger": "🍔 Burger",
     "crispy fried chicken": "🍗 Fried Chicken"
 }
-
-# Correct the spaghetti display label
-FOOD_NAMES["a plate of spaghetti"] = "🍝 Spaghetti"
 
 
 # ------------------------------------------------------------
@@ -100,16 +100,14 @@ FOOD_NAMES["a plate of spaghetti"] = "🍝 Spaghetti"
 
 def get_model_stats(model):
 
-    parameters = list(model.parameters())
-
     total_parameters = sum(
         parameter.numel()
-        for parameter in parameters
+        for parameter in model.parameters()
     )
 
     total_bytes = sum(
         parameter.numel() * parameter.element_size()
-        for parameter in parameters
+        for parameter in model.parameters()
     )
 
     model_size_mb = (
@@ -119,7 +117,7 @@ def get_model_stats(model):
     return {
         "parameters": total_parameters,
         "size_mb": model_size_mb
-    )
+    }
 
 
 # ------------------------------------------------------------
@@ -166,9 +164,9 @@ def show_model_metrics(
         )
 
     st.caption(
-        "Weight size represents the storage occupied by model "
-        "parameters. It excludes runtime memory, activations, "
-        "and other application dependencies."
+        "Weight size is calculated from model parameter tensors. "
+        "It excludes runtime memory, activations and other "
+        "application dependencies."
     )
 
 
@@ -463,7 +461,7 @@ if uploaded_file is not None:
             )
 
             st.write(
-                "**CLIP Top Predictions**"
+                "**CLIP Predictions**"
             )
 
             for result in results:
@@ -556,10 +554,6 @@ if uploaded_file is not None:
                 best_label = result.names[
                     best_id
                 ]
-
-                best_confidence = float(
-                    top5_scores[0]
-                )
 
                 st.success(
                     f"YOLO Prediction: {best_label}"
@@ -687,6 +681,16 @@ if uploaded_file is not None:
 
             id2label = model.config.id2label
 
+            def get_class_label(index):
+
+                return id2label.get(
+                    index,
+                    id2label.get(
+                        str(index),
+                        str(index)
+                    )
+                )
+
             # Top 5 predictions
 
             scores, indices = torch.topk(
@@ -701,9 +705,8 @@ if uploaded_file is not None:
                 indices[0].item()
             )
 
-            best_label = id2label.get(
-                best_index,
-                str(best_index)
+            best_label = get_class_label(
+                best_index
             )
 
             best_confidence = float(
@@ -739,9 +742,8 @@ if uploaded_file is not None:
                     index.item()
                 )
 
-                label = id2label.get(
-                    class_index,
-                    str(class_index)
+                label = get_class_label(
+                    class_index
                 )
 
                 confidence = float(
