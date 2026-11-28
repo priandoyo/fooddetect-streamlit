@@ -4,7 +4,7 @@
 #
 # 1. OpenAI CLIP ViT-B/32
 # 2. YOLO26n-cls
-# 3. ConvNeXt-Base Food-101
+# 3. ViT-Base Food-101
 #
 # Framework: Streamlit
 # ============================================================
@@ -46,7 +46,7 @@ st.subheader(
 
 st.write(
     "Compare three AI models for food image classification: "
-    "OpenAI CLIP, YOLO26n-cls and ConvNeXt-Base."
+    "OpenAI CLIP, YOLO26n-cls and ViT-Base Food-101."
 )
 
 st.caption(
@@ -226,16 +226,16 @@ def load_yolo_model():
 
 
 # ------------------------------------------------------------
-# 10. LOAD CONVNEXT MODEL
+# 10. LOAD VIT FOOD-101 MODEL
 # ------------------------------------------------------------
 
 @st.cache_resource(show_spinner=False)
-def load_convnext_model():
+def load_food101_model():
 
     start = time.perf_counter()
 
     model_id = (
-        "anonauthors/food101-ConvNeXt-base"
+        "ericmconnelly/finetuned-food101"
     )
 
     processor = AutoImageProcessor.from_pretrained(
@@ -289,7 +289,9 @@ with col1:
 
             with st.spinner("Loading CLIP..."):
 
-                model, loading_time = load_clip_model()
+                model, loading_time = (
+                    load_clip_model()
+                )
 
             st.session_state["clip_loaded"] = True
 
@@ -320,7 +322,9 @@ with col2:
 
             with st.spinner("Loading YOLO..."):
 
-                model, loading_time = load_yolo_model()
+                model, loading_time = (
+                    load_yolo_model()
+                )
 
             st.session_state["yolo_loaded"] = True
 
@@ -335,35 +339,35 @@ with col2:
             st.exception(e)
 
 
-# ConvNeXt
+# ViT-Base
 
 with col3:
 
-    st.subheader("3. ConvNeXt-Base")
+    st.subheader("3. ViT-Base Food-101")
 
     st.caption(
         "Food-101 Classification"
     )
 
-    if st.button("Load ConvNeXt Model"):
+    if st.button("Load ViT-Base Model"):
 
         try:
 
-            with st.spinner("Loading ConvNeXt..."):
+            with st.spinner("Loading ViT-Base..."):
 
                 model, processor, loading_time = (
-                    load_convnext_model()
+                    load_food101_model()
                 )
 
-            st.session_state["convnext_loaded"] = True
+            st.session_state["food101_loaded"] = True
 
             st.success(
-                f"ConvNeXt loaded in {loading_time:.2f} seconds"
+                f"ViT-Base loaded in {loading_time:.2f} seconds"
             )
 
         except Exception as e:
 
-            st.error("Unable to load ConvNeXt.")
+            st.error("Unable to load ViT-Base.")
 
             st.exception(e)
 
@@ -611,35 +615,35 @@ if uploaded_file is not None:
 
 
     # ========================================================
-    # OPTION 3: CONVNEXT-BASE FOOD-101
+    # OPTION 3: VIT-BASE FOOD-101
     # ========================================================
 
     st.divider()
 
     st.subheader(
-        "Option 3 — ConvNeXt-Base Food-101"
+        "Option 3 — ViT-Base Food-101"
     )
 
     st.write(
         "Food-specialised image classification using "
-        "ConvNeXt-Base fine-tuned on Food-101."
+        "a Vision Transformer fine-tuned on Food-101."
     )
 
     if st.button(
-        "Analyze with ConvNeXt-Base",
+        "Analyze with ViT-Base Food-101",
         type="primary"
     ):
 
         try:
 
             with st.spinner(
-                "ConvNeXt is analyzing the image..."
+                "ViT-Base is analyzing the image..."
             ):
 
                 # Load model and processor
 
                 model, processor, loading_time = (
-                    load_convnext_model()
+                    load_food101_model()
                 )
 
                 # Prepare image
@@ -677,21 +681,21 @@ if uploaded_file is not None:
                     time.perf_counter() - start
                 )
 
-            # Get class labels
+            # Get model labels
 
             id2label = model.config.id2label
 
-            def get_class_label(index):
+            def get_food_label(index):
 
                 return id2label.get(
-                    index,
+                    str(index),
                     id2label.get(
-                        str(index),
+                        index,
                         str(index)
                     )
                 )
 
-            # Top 5 predictions
+            # Get top 5 predictions
 
             scores, indices = torch.topk(
                 probabilities[0],
@@ -705,7 +709,7 @@ if uploaded_file is not None:
                 indices[0].item()
             )
 
-            best_label = get_class_label(
+            best_label = get_food_label(
                 best_index
             )
 
@@ -716,7 +720,7 @@ if uploaded_file is not None:
             # Display prediction
 
             st.success(
-                f"ConvNeXt Prediction: {best_label}"
+                f"ViT-Base Prediction: {best_label}"
             )
 
             # Display model metrics
@@ -727,10 +731,10 @@ if uploaded_file is not None:
                 inference_time
             )
 
-            # Display top 5
+            # Display top 5 predictions
 
             st.write(
-                "**ConvNeXt Top 5 Predictions**"
+                "**Food-101 Top 5 Predictions**"
             )
 
             for index, score in zip(
@@ -742,7 +746,7 @@ if uploaded_file is not None:
                     index.item()
                 )
 
-                label = get_class_label(
+                label = get_food_label(
                     class_index
                 )
 
@@ -757,23 +761,23 @@ if uploaded_file is not None:
                 st.progress(confidence)
 
             st.caption(
-                "Model: ConvNeXt-Base | "
+                "Model: ViT-Base Patch16 | "
                 "Dataset: Food-101 | "
                 f"Categories: {model.config.num_labels} | "
                 f"Hardware: {hardware}"
             )
 
             st.info(
-                "This model is specialised for Food-101 "
+                "This model is fine-tuned for Food-101 "
                 "classification. Its performance on Indonesian "
-                "dishes and food outside the Food-101 categories "
+                "dishes and images outside the Food-101 categories "
                 "has not been established."
             )
 
         except Exception as e:
 
             st.error(
-                "ConvNeXt classification failed."
+                "ViT-Base classification failed."
             )
 
             st.exception(e)
